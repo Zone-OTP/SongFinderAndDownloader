@@ -150,11 +150,14 @@ class Program
         int downloadedByShazam = 0;
         int downloadedByAudD = 0;
         int downloadedFallback = 0;
+        int skippedDuplicate = 0;
         int failedExtraction = 0;
         int failedNotIdentified = 0;
         int failedDownload = 0;
         int failedException = 0;
         var failReasons = new Dictionary<string, int>();
+        // Songs already in SongNames.txt, and songs handled in this run.
+        var downloadedSongs = LoadDownloadedSongQueries();
         void CountFailure(string reason)
         {
             failReasons[reason] = failReasons.TryGetValue(reason, out int n) ? n + 1 : 1;
@@ -279,12 +282,19 @@ class Program
                     File.AppendAllText(Config.SongNamesFileName, Environment.NewLine);
 
                     Log($"[ACTION]: Searching YouTube for full track '{songQuery}'...");
+                    if (downloadedSongs.Contains(songQuery.Trim()))
+                    {
+                        skippedDuplicate++;
+                        Log("[SKIPPED DUPLICATE]: This song was already downloaded. Move to next link.");
+                        continue;
+                    }
                     string ytOutputTemplate = Path.Combine(Config.DownloadFolderName, "%(title)s.%(ext)s");
                     string ytArguments = $"{Config.YtDlpExtraFlags} -x --audio-format mp3 -o \"{ytOutputTemplate}\" \"ytsearch1:{songQuery}\"";
 
                     bool ytOk = await RunYtDlpAsync(ytArguments);
                     if (ytOk)
                     {
+                        downloadedSongs.Add(songQuery.Trim());
                         if (matchedBy == "Shazam") downloadedByShazam++; else downloadedByAudD++;
                         Log($"[SUCCESS]: Downloaded full track from YouTube into '{Config.DownloadFolderName}/'");
                     }
@@ -357,6 +367,7 @@ class Program
         Log($"  - Song found by Shazam: {downloadedByShazam}");
         Log($"  - Song found by AudD: {downloadedByAudD}");
         Log($"  - No song found, clip was long, source audio saved: {downloadedFallback}");
+        Log($"Skipped same song (already downloaded): {skippedDuplicate}");
         Log($"Failed: {failedTotal}");
         Log($"  - Failed audio extraction: {failedExtraction}");
         Log($"  - Song not found and clip was short: {failedNotIdentified}");
@@ -505,6 +516,26 @@ class Program
         Config.YtDlpExtraFlags ??= "";
         Config.PythonCommand = string.IsNullOrWhiteSpace(Config.PythonCommand) ? "python" : Config.PythonCommand;
         Config.ShazamScript = string.IsNullOrWhiteSpace(Config.ShazamScript) ? "shazam_recognize.py" : Config.ShazamScript;
+    }
+
+    // Reads SongNames.txt lines: "Artist - Title (Source: url)"
+    private static HashSet<string> LoadDownloadedSongQueries()
+    {
+        var songs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(Config.SongNamesFileName)) return songs;
+            foreach (string line in File.ReadAllLines(Config.SongNamesFileName))
+            {
+                string trimmed = line.Trim();
+                if (string.IsNullOrWhiteSpace(trimmed)) continue;
+                int cut = trimmed.IndexOf(" (Source:", StringComparison.OrdinalIgnoreCase);
+                string query = cut >= 0 ? trimmed[..cut].Trim() : trimmed;
+                if (!string.IsNullOrWhiteSpace(query)) songs.Add(query);
+            }
+        }
+        catch { }
+        return songs;
     }
 
     private static void Log(string message)
