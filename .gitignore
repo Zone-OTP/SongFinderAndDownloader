@@ -1,0 +1,26 @@
+# Visual Studio IDE files
+.vs/
+*.user
+*.suo
+*.slnx.sqlite
+
+# Build Output
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+
+# Secrets
+.env
+
+# Local Data & Logs
+*.log
+links.txt
+DownloadedSongs/
+SongNames.txt
+FailedLinks.txt
+Properties/
+__pycache__/
+.venv/
+venv/
